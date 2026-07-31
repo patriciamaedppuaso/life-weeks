@@ -4,6 +4,7 @@ import type { SettingsRecord } from "./types";
 import { Settings } from "./components/Settings";
 import { Grid } from "./components/Grid";
 import { Today } from "./components/Today";
+import { WeekDetail } from "./components/WeekDetail";
 
 type Tab = "grid" | "today" | "settings";
 
@@ -35,26 +36,26 @@ export default function App() {
         <h1 className="app-title">Life in weeks</h1>
       </header>
 
-      {tab === "grid" && (
-        <Grid settings={settings} onSelectWeek={(idx) => setSelectedWeek(idx)} />
-      )}
-      {tab === "today" && <Today settings={settings} />}
-      {tab === "settings" && <Settings onSaved={setSettings} />}
-
-      {selectedWeek !== null && tab === "grid" && (
-        <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8 }}>
-          Selected week index {selectedWeek} — week detail view comes in the next step.
-        </p>
+      {selectedWeek !== null ? (
+        <WeekDetail weekIndex={selectedWeek} settings={settings} onClose={() => setSelectedWeek(null)} />
+      ) : (
+        <>
+          {tab === "grid" && (
+            <Grid settings={settings} onSelectWeek={(idx) => setSelectedWeek(idx)} />
+          )}
+          {tab === "today" && <Today settings={settings} />}
+          {tab === "settings" && <Settings onSaved={setSettings} />}
+        </>
       )}
 
       <nav className="nav-tabs">
-        <button className={tab === "grid" ? "active" : ""} onClick={() => setTab("grid")}>
+        <button className={tab === "grid" ? "active" : ""} onClick={() => { setTab("grid"); setSelectedWeek(null); }}>
           Grid
         </button>
-        <button className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
+        <button className={tab === "today" ? "active" : ""} onClick={() => { setTab("today"); setSelectedWeek(null); }}>
           Today
         </button>
-        <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
+        <button className={tab === "settings" ? "active" : ""} onClick={() => { setTab("settings"); setSelectedWeek(null); }}>
           Settings
         </button>
       </nav>

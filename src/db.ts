@@ -123,6 +123,16 @@ export function displayShade(week: WeekRecord | undefined): number {
   return week.manualOverride ?? week.autoShade;
 }
 
+export async function getWeek(weekIndex: number): Promise<WeekRecord | undefined> {
+  const db = await getDB();
+  return db.get("weeks", weekIndex);
+}
+
+export async function getMilestonesForWeek(weekIndex: number): Promise<MilestoneRecord[]> {
+  const db = await getDB();
+  return db.getAllFromIndex("milestones", "byWeek", weekIndex);
+}
+
 export async function getAllWeeks(): Promise<WeekRecord[]> {
   const db = await getDB();
   return db.getAll("weeks");
