@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
-import { getAllWeeks, getMilestonesByWeek, displayShade } from "../db";
+import {
+  getLogCountsByWeek,
+  getWeekOverrides,
+  getMilestonesByWeek,
+  computeQuartiles,
+  shadeForCount,
+} from "../db";
 import { MILESTONE_CATEGORIES } from "../types";
-import type { WeekRecord, MilestoneRecord, SettingsRecord } from "../types";
+import type { MilestoneRecord, SettingsRecord } from "../types";
 
 const WEEKS_PER_YEAR = 52;
 const SHADES = ["var(--shade-0)", "var(--shade-1)", "var(--shade-2)", "var(--shade-3)", "var(--shade-4)"];
@@ -19,11 +25,13 @@ export function Grid({
   settings: SettingsRecord;
   onSelectWeek: (weekIndex: number) => void;
 }) {
-  const [weeks, setWeeks] = useState<Map<number, WeekRecord>>(new Map());
+  const [counts, setCounts] = useState<Map<number, number>>(new Map());
+  const [overrides, setOverrides] = useState<Map<number, number | null>>(new Map());
   const [milestones, setMilestones] = useState<Map<number, MilestoneRecord[]>>(new Map());
 
   useEffect(() => {
-    getAllWeeks().then((all) => setWeeks(new Map(all.map((w) => [w.weekIndex, w]))));
+    getLogCountsByWeek().then(setCounts);
+    getWeekOverrides().then(setOverrides);
     getMilestonesByWeek().then(setMilestones);
   }, []);
 
@@ -33,6 +41,9 @@ export function Grid({
   const totalWeeks = settings.lifespanYears * WEEKS_PER_YEAR;
   const livedCount = Math.min(nowIndex, totalWeeks);
 
+  // quartiles computed from your own history, like GitHub's contribution graph
+  const quartiles = computeQuartiles(Array.from(counts.values()));
+
   const rows = [];
   for (let year = 0; year < settings.lifespanYears; year++) {
     const cells = [];
@@ -40,8 +51,9 @@ export function Grid({
       const idx = year * WEEKS_PER_YEAR + w;
       const isFuture = idx > nowIndex;
       const isCurrent = idx === nowIndex;
-      const week = weeks.get(idx);
-      const shadeLevel = isFuture ? 0 : displayShade(week);
+      const count = counts.get(idx) ?? 0;
+      const override = overrides.get(idx);
+      const shadeLevel = isFuture ? 0 : override ?? shadeForCount(count, quartiles);
       const cellMilestones = milestones.get(idx);
       const milestone = cellMilestones?.[0];
       const category = milestone
@@ -52,7 +64,7 @@ export function Grid({
         <div
           key={idx}
           onClick={() => onSelectWeek(idx)}
-          title={`Age ${year}, week ${w + 1}`}
+          title={`Age ${year}, week ${w + 1}${count ? ` — ${count} log${count === 1 ? "" : "s"}` : ""}`}
           style={{
             width: 9,
             height: 9,

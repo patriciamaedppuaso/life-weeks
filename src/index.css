@@ -14,6 +14,25 @@
   color-scheme: light;
 }
 
+[data-theme="dark"] {
+  --shade-0: #1c1f1a;
+  --shade-1: #234d1a;
+  --shade-2: #2f6b1f;
+  --shade-3: #479b2b;
+  --shade-4: #6fce46;
+  --future: #16181a;
+  --bg: #0f1115;
+  --text: #e8e6df;
+  --text-muted: #9a988f;
+  --border: #2a2d33;
+  --accent: #3ddc97;
+  color-scheme: dark;
+}
+
+body {
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
 * {
   box-sizing: border-box;
 }

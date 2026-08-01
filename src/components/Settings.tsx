@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import { getSettings, saveSettings } from "../db";
+import { pushToGitHub, pullFromGitHub } from "../github";
 import type { SettingsRecord } from "../types";
 
-export function Settings({ onSaved }: { onSaved: (s: SettingsRecord) => void }) {
+export function Settings({
+  onSaved,
+  onDataChanged,
+}: {
+  onSaved: (s: SettingsRecord) => void;
+  onDataChanged?: () => void;
+}) {
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     getSettings().then(setSettings);
@@ -21,12 +30,82 @@ export function Settings({ onSaved }: { onSaved: (s: SettingsRecord) => void }) 
 
   const isOnboarding = !settings.birthDate;
 
+  const handlePush = async () => {
+    setSyncing(true);
+    setSyncStatus(null);
+    try {
+      const saved = await getSettings(); // use persisted creds, not unsaved form edits
+      await pushToGitHub(saved);
+      setSyncStatus("Pushed to GitHub ✓");
+    } catch (e) {
+      setSyncStatus(e instanceof Error ? e.message : "Push failed");
+    }
+    setSyncing(false);
+  };
+
+  const handlePull = async () => {
+    if (!window.confirm("This replaces everything on this device with what's on GitHub. Continue?")) {
+      return;
+    }
+    setSyncing(true);
+    setSyncStatus(null);
+    try {
+      const saved = await getSettings();
+      const result = await pullFromGitHub(saved);
+      if (result === null) {
+        setSyncStatus("Nothing's been pushed to this repo yet.");
+      } else {
+        setSyncStatus("Pulled latest from GitHub ✓");
+        const refreshed = await getSettings();
+        setSettings(refreshed);
+        onSaved(refreshed);
+        onDataChanged?.();
+      }
+    } catch (e) {
+      setSyncStatus(e instanceof Error ? e.message : "Pull failed");
+    }
+    setSyncing(false);
+  };
+
+  const handleThemeChange = async (theme: SettingsRecord["theme"]) => {
+    const next = { ...settings, theme };
+    setSettings(next);
+    await saveSettings(next);
+    onSaved(next);
+  };
+
   return (
     <div>
       {isOnboarding && (
         <p style={{ color: "var(--text-muted)", marginBottom: "1.25rem" }}>
           First, tell the grid when your life started.
         </p>
+      )}
+
+      {!isOnboarding && (
+        <div className="card">
+          <p style={{ marginTop: 0, fontWeight: 600, fontSize: "0.9rem" }}>Appearance</p>
+          <div style={{ display: "flex", gap: 8 }}>
+            {(["light", "dark", "system"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => handleThemeChange(t)}
+                style={{
+                  flex: 1,
+                  textTransform: "capitalize",
+                  border: `1px solid ${settings.theme === t ? "var(--accent)" : "var(--border)"}`,
+                  background: settings.theme === t ? "var(--accent)" : "transparent",
+                  color: settings.theme === t ? "white" : "var(--text)",
+                  borderRadius: 8,
+                  padding: "0.5rem",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="card">
@@ -54,10 +133,11 @@ export function Settings({ onSaved }: { onSaved: (s: SettingsRecord) => void }) 
 
       <div className="card">
         <p style={{ marginTop: 0, fontWeight: 600, fontSize: "0.9rem" }}>
-          GitHub backup (optional)
+          GitHub backup
         </p>
         <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: 0 }}>
-          Set this up later to sync across devices. Data stays on this device until you do.
+          A private repo holding one file (data.json). Create a fine-grained personal
+          access token scoped to just that repo with read/write on contents.
         </p>
         <div className="field" style={{ marginBottom: "1rem" }}>
           <label htmlFor="repo">Repo (owner/name)</label>
@@ -69,7 +149,7 @@ export function Settings({ onSaved }: { onSaved: (s: SettingsRecord) => void }) 
             onChange={(e) => update({ githubRepo: e.target.value || null })}
           />
         </div>
-        <div className="field">
+        <div className="field" style={{ marginBottom: "1rem" }}>
           <label htmlFor="token">Personal access token</label>
           <input
             id="token"
@@ -79,13 +159,35 @@ export function Settings({ onSaved }: { onSaved: (s: SettingsRecord) => void }) 
             onChange={(e) => update({ githubToken: e.target.value || null })}
           />
         </div>
+        <button
+          onClick={handleSave}
+          style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 8, padding: "0.5rem 0.9rem", fontSize: "0.85rem", marginBottom: "1rem" }}
+        >
+          Save GitHub settings
+        </button>
+
+        {settings.githubRepo && settings.githubToken && (
+          <>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="primary-btn" onClick={handlePush} disabled={syncing}>
+                {syncing ? "Working..." : "Push to GitHub"}
+              </button>
+              <button
+                onClick={handlePull}
+                disabled={syncing}
+                style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 8, padding: "0.6rem 1.1rem", fontSize: "0.9rem" }}
+              >
+                Pull latest
+              </button>
+            </div>
+            {syncStatus && (
+              <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>{syncStatus}</p>
+            )}
+          </>
+        )}
       </div>
 
-      <button
-        className="primary-btn"
-        disabled={!settings.birthDate}
-        onClick={handleSave}
-      >
+      <button className="primary-btn" disabled={!settings.birthDate} onClick={handleSave}>
         {isOnboarding ? "Start my grid" : "Save settings"}
       </button>
     </div>

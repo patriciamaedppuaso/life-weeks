@@ -1,17 +1,15 @@
-export interface DayRecord {
+export interface LogEntry {
+  id: string;
   date: string; // "YYYY-MM-DD"
-  tags: string[];
-  note: string;
-  updatedAt: number;
+  weekIndex: number;
+  text: string;
+  image?: string; // base64 data URL, resized/compressed client-side
+  createdAt: number;
 }
 
-export interface WeekRecord {
-  weekIndex: number; // age in weeks since birth
-  startDate: string;
-  endDate: string;
-  autoShade: number; // 0-4, computed from days
-  manualOverride: number | null; // 0-4, or null to use autoShade
-  updatedAt: number;
+export interface WeekOverride {
+  weekIndex: number;
+  manualOverride: number | null; // 0-4, or null to use the computed shade
 }
 
 export const MILESTONE_CATEGORIES = [
@@ -35,16 +33,11 @@ export interface MilestoneRecord {
   updatedAt: number;
 }
 
-export interface TagRecord {
-  name: string;
-  useCount: number;
-  lastUsed: number;
-}
-
 export interface SettingsRecord {
   key: "profile";
   birthDate: string | null;
   lifespanYears: number;
-  githubRepo: string | null; // "owner/repo"
+  githubRepo: string | null;
   githubToken: string | null;
+  theme: "light" | "dark" | "system";
 }

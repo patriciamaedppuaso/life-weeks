@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { v4 as uuid } from "uuid";
 import {
-  getDaysInWeek,
-  getWeek,
-  getMilestonesForWeek,
+  getLogsForWeek,
+  deleteLog,
+  getWeekOverride,
   setWeekOverride,
-  displayShade,
+  getMilestonesForWeek,
   saveMilestone,
   deleteMilestone,
   weekIndexToRange,
 } from "../db";
 import { MILESTONE_CATEGORIES } from "../types";
-import type { DayRecord, WeekRecord, MilestoneRecord, SettingsRecord, MilestoneCategory } from "../types";
+import type { LogEntry, MilestoneRecord, SettingsRecord, MilestoneCategory } from "../types";
 
 const SHADES = ["var(--shade-0)", "var(--shade-1)", "var(--shade-2)", "var(--shade-3)", "var(--shade-4)"];
 
@@ -24,8 +24,8 @@ export function WeekDetail({
   settings: SettingsRecord;
   onClose: () => void;
 }) {
-  const [days, setDays] = useState<DayRecord[]>([]);
-  const [week, setWeek] = useState<WeekRecord | undefined>();
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [override, setOverride] = useState<number | null>(null);
   const [milestones, setMilestones] = useState<MilestoneRecord[]>([]);
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
 
@@ -33,18 +33,20 @@ export function WeekDetail({
   const { startDate, endDate } = weekIndexToRange(weekIndex, birthDate);
 
   const reload = () => {
-    getDaysInWeek(weekIndex, birthDate).then(setDays);
-    getWeek(weekIndex).then(setWeek);
+    getLogsForWeek(weekIndex).then(setLogs);
+    getWeekOverride(weekIndex).then(setOverride);
     getMilestonesForWeek(weekIndex).then(setMilestones);
   };
 
   useEffect(reload, [weekIndex]);
 
-  const shade = displayShade(week);
-  const isOverridden = week?.manualOverride != null;
-
   const handleSetShade = async (level: number | null) => {
-    await setWeekOverride(weekIndex, level, birthDate);
+    await setWeekOverride(weekIndex, level);
+    reload();
+  };
+
+  const handleDeleteLog = async (id: string) => {
+    await deleteLog(id);
     reload();
   };
 
@@ -58,7 +60,7 @@ export function WeekDetail({
         {startDate} — {endDate}
       </h2>
       <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: "0 0 1.25rem" }}>
-        Week {weekIndex} of your life
+        Week {weekIndex} of your life · {logs.length} log{logs.length === 1 ? "" : "s"}
       </p>
 
       <div className="card">
@@ -74,16 +76,14 @@ export function WeekDetail({
                 height: 32,
                 borderRadius: 6,
                 background: color,
-                border: shade === level ? "2px solid var(--text)" : "1px solid var(--border)",
+                border: override === level ? "2px solid var(--text)" : "1px solid var(--border)",
               }}
             />
           ))}
         </div>
         <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: 0 }}>
-          {isOverridden
-            ? "Manually set. "
-            : "Auto-calculated from tags and notes below. "}
-          {isOverridden && (
+          {override != null ? "Manually set. " : "Auto-calculated from log count below. "}
+          {override != null && (
             <button
               onClick={() => handleSetShade(null)}
               style={{ background: "none", border: "none", color: "var(--accent)", padding: 0, fontSize: "0.8rem" }}
@@ -95,45 +95,48 @@ export function WeekDetail({
       </div>
 
       <div className="card">
-        <p style={{ marginTop: 0, fontWeight: 600, fontSize: "0.9rem" }}>Days logged</p>
-        {days.length === 0 ? (
+        <p style={{ marginTop: 0, fontWeight: 600, fontSize: "0.9rem" }}>Entries</p>
+        {logs.length === 0 ? (
           <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Nothing logged this week yet.</p>
         ) : (
-          days
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .map((day) => (
-              <div key={day.date} style={{ padding: "0.5rem 0", borderTop: "1px solid var(--border)" }}>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: "0 0 4px" }}>{day.date}</p>
-                {day.tags.length > 0 && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: day.note ? 6 : 0 }}>
-                    {day.tags.map((t) => (
-                      <span
-                        key={t}
-                        style={{
-                          fontSize: "0.75rem",
-                          background: "var(--future)",
-                          border: "1px solid var(--border)",
-                          borderRadius: 999,
-                          padding: "0.15rem 0.6rem",
-                        }}
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
+          logs.map((entry) => (
+            <div
+              key={entry.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 12,
+                padding: "0.5rem 0",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <div>
+                <p style={{ margin: 0, fontSize: "0.9rem" }}>{entry.text}</p>
+                {entry.image && (
+                  <img
+                    src={entry.image}
+                    alt="Attached to this entry"
+                    style={{ maxWidth: 140, borderRadius: 8, marginTop: 6, display: "block" }}
+                  />
                 )}
-                {day.note && <p style={{ fontSize: "0.85rem", margin: 0 }}>{day.note}</p>}
+                <p style={{ margin: "6px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>{entry.date}</p>
               </div>
-            ))
+              <button
+                onClick={() => handleDeleteLog(entry.id)}
+                style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.8rem", flexShrink: 0 }}
+              >
+                Remove
+              </button>
+            </div>
+          ))
         )}
       </div>
 
       <div className="card">
         <p style={{ marginTop: 0, fontWeight: 600, fontSize: "0.9rem" }}>Milestone</p>
         {milestones.length > 0 ? (
-          milestones.map((m) => (
-            <MilestoneRow key={m.id} milestone={m} onDeleted={reload} />
-          ))
+          milestones.map((m) => <MilestoneRow key={m.id} milestone={m} onDeleted={reload} />)
         ) : showMilestoneForm ? (
           <MilestoneForm
             weekIndex={weekIndex}
