@@ -15,6 +15,9 @@ function assertConfigured(settings: SettingsRecord) {
   if (!settings.githubRepo || !settings.githubToken) {
     throw new Error("Set a GitHub repo and token in Settings first.");
   }
+  if (!settings.githubRepo.includes("/") || settings.githubRepo.split("/").filter(Boolean).length !== 2) {
+    throw new Error('Repo must be in the form "owner/repo-name", e.g. "patricia/life-weeks-data".');
+  }
 }
 
 function toBase64(str: string): string {
