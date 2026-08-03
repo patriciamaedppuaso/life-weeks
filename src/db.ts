@@ -21,8 +21,8 @@ let dbPromise: Promise<IDBPDatabase<LifeWeeksDB>> | null = null;
 
 export function getDB() {
   if (!dbPromise) {
-    dbPromise = openDB<LifeWeeksDB>("life-weeks", 2, {
-      upgrade(db) {
+    dbPromise = openDB<LifeWeeksDB>("life-weeks", 3, {
+      async upgrade(db, oldVersion, _newVersion, transaction) {
         const existingNames = Array.from(db.objectStoreNames as unknown as string[]);
         if (existingNames.includes("days")) db.deleteObjectStore("days" as never);
         if (existingNames.includes("tags")) db.deleteObjectStore("tags" as never);
@@ -40,6 +40,31 @@ export function getDB() {
         }
         if (!db.objectStoreNames.contains("settings")) {
           db.createObjectStore("settings", { keyPath: "key" });
+        }
+
+        // v3: weeks moved from 7-day-since-birthday blocks to real Mon–Sun calendar
+        // weeks. Re-key every stored weekIndex so existing logs/milestones/overrides
+        // land on the same calendar week they always represented.
+        if (oldVersion > 0 && oldVersion < 3) {
+          const profile = await transaction.objectStore("settings").get("profile");
+          const birthDate = profile?.birthDate;
+          if (birthDate) {
+            const logsStore = transaction.objectStore("logs");
+            for (const log of await logsStore.getAll()) {
+              await logsStore.put({ ...log, weekIndex: dateToWeekIndex(log.date, birthDate) });
+            }
+            const milestonesStore = transaction.objectStore("milestones");
+            for (const m of await milestonesStore.getAll()) {
+              await milestonesStore.put({ ...m, weekIndex: dateToWeekIndex(m.date, birthDate) });
+            }
+            const weeksStore = transaction.objectStore("weeks");
+            const legacyOverrides = await weeksStore.getAll();
+            await weeksStore.clear();
+            for (const w of legacyOverrides) {
+              const legacyDate = legacyWeekStartDate(w.weekIndex, birthDate);
+              await weeksStore.put({ weekIndex: dateToWeekIndex(legacyDate, birthDate), manualOverride: w.manualOverride });
+            }
+          }
         }
       },
     });
@@ -62,16 +87,39 @@ export function todayISO(): string {
   return formatLocalDate(new Date());
 }
 
-export function dateToWeekIndex(dateStr: string, birthDate: string): number {
-  const date = new Date(dateStr + "T00:00:00");
+// The old (pre-v3) scheme: exact 7-day blocks starting at the birth date/time,
+// not calendar-aligned. Frozen here — used only to migrate legacy weekIndex
+// values that have no other date to recompute from (manual shade overrides).
+function legacyWeekStartDate(weekIndex: number, birthDate: string): string {
   const birth = new Date(birthDate + "T00:00:00");
-  return Math.floor((date.getTime() - birth.getTime()) / WEEK_MS);
+  const start = new Date(birth.getTime() + weekIndex * WEEK_MS);
+  return formatLocalDate(start);
+}
+
+// Monday of the real calendar week containing `d` (weeks run Mon–Sun).
+function mondayOnOrBefore(d: Date): Date {
+  const day = d.getDay(); // 0 (Sun) .. 6 (Sat)
+  const daysSinceMonday = day === 0 ? 6 : day - 1;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - daysSinceMonday);
+  return monday;
+}
+
+export function dateToWeekIndex(dateStr: string, birthDate: string): number {
+  const dateMonday = mondayOnOrBefore(new Date(dateStr + "T00:00:00"));
+  const birthMonday = mondayOnOrBefore(new Date(birthDate + "T00:00:00"));
+  // setDate-based arithmetic above is DST-safe; round (not floor) absorbs the
+  // rare case where a DST transition still leaves the ms delta a hair off a
+  // whole number of weeks.
+  return Math.round((dateMonday.getTime() - birthMonday.getTime()) / WEEK_MS);
 }
 
 export function weekIndexToRange(weekIndex: number, birthDate: string) {
-  const birth = new Date(birthDate + "T00:00:00");
-  const start = new Date(birth.getTime() + weekIndex * WEEK_MS);
-  const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
+  const birthMonday = mondayOnOrBefore(new Date(birthDate + "T00:00:00"));
+  const start = new Date(birthMonday);
+  start.setDate(start.getDate() + weekIndex * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
   return { startDate: formatLocalDate(start), endDate: formatLocalDate(end) };
 }
 
@@ -227,7 +275,7 @@ export async function exportSnapshot(settings: SettingsRecord): Promise<Snapshot
     db.getAll("milestones"),
   ]);
   return {
-    version: 1,
+    version: 2,
     updatedAt: Date.now(),
     profile: { birthDate: settings.birthDate, lifespanYears: settings.lifespanYears },
     logs,
@@ -239,14 +287,34 @@ export async function exportSnapshot(settings: SettingsRecord): Promise<Snapshot
 export async function importSnapshot(snapshot: Snapshot): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(["logs", "weeks", "milestones", "settings"], "readwrite");
+  const birthDate = snapshot.profile.birthDate;
+
+  // Snapshots pushed before v2 stored weekIndex under the old (non-calendar-aligned)
+  // scheme. Logs/milestones self-heal by recomputing from their own `date` field;
+  // manual overrides have no date to recompute from, so remap via the frozen legacy
+  // formula only when the snapshot predates the switch.
+  const isLegacy = (snapshot.version ?? 1) < 2;
+  const logs = birthDate
+    ? snapshot.logs.map((l) => ({ ...l, weekIndex: dateToWeekIndex(l.date, birthDate) }))
+    : snapshot.logs;
+  const milestones = birthDate
+    ? snapshot.milestones.map((m) => ({ ...m, weekIndex: dateToWeekIndex(m.date, birthDate) }))
+    : snapshot.milestones;
+  const weeks =
+    birthDate && isLegacy
+      ? snapshot.weeks.map((w) => ({
+          weekIndex: dateToWeekIndex(legacyWeekStartDate(w.weekIndex, birthDate), birthDate),
+          manualOverride: w.manualOverride,
+        }))
+      : snapshot.weeks;
 
   await tx.objectStore("logs").clear();
   await tx.objectStore("weeks").clear();
   await tx.objectStore("milestones").clear();
   await Promise.all([
-    ...snapshot.logs.map((l) => tx.objectStore("logs").put(l)),
-    ...snapshot.weeks.map((w) => tx.objectStore("weeks").put(w)),
-    ...snapshot.milestones.map((m) => tx.objectStore("milestones").put(m)),
+    ...logs.map((l) => tx.objectStore("logs").put(l)),
+    ...weeks.map((w) => tx.objectStore("weeks").put(w)),
+    ...milestones.map((m) => tx.objectStore("milestones").put(m)),
   ]);
 
   const existing = await tx.objectStore("settings").get("profile");

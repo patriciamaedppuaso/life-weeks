@@ -5,18 +5,14 @@ import {
   getMilestonesByWeek,
   computeQuartiles,
   shadeForCount,
+  dateToWeekIndex,
+  todayISO,
 } from "../db";
 import { MILESTONE_CATEGORIES } from "../types";
 import type { MilestoneRecord, SettingsRecord } from "../types";
 
 const WEEKS_PER_YEAR = 52;
 const SHADES = ["var(--shade-0)", "var(--shade-1)", "var(--shade-2)", "var(--shade-3)", "var(--shade-4)"];
-
-function currentWeekIndex(birthDate: string): number {
-  const birth = new Date(birthDate + "T00:00:00");
-  const now = new Date();
-  return Math.floor((now.getTime() - birth.getTime()) / (7 * 24 * 60 * 60 * 1000));
-}
 
 export function Grid({
   settings,
@@ -37,7 +33,7 @@ export function Grid({
 
   if (!settings.birthDate) return null;
 
-  const nowIndex = currentWeekIndex(settings.birthDate);
+  const nowIndex = dateToWeekIndex(todayISO(), settings.birthDate);
   const totalWeeks = settings.lifespanYears * WEEKS_PER_YEAR;
   const livedCount = Math.min(nowIndex, totalWeeks);
 
