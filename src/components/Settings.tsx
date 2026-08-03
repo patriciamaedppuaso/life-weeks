@@ -6,9 +6,13 @@ import type { SettingsRecord } from "../types";
 export function Settings({
   onSaved,
   onDataChanged,
+  onOnboardingComplete,
+  onboarding = false,
 }: {
   onSaved: (s: SettingsRecord) => void;
   onDataChanged?: () => void;
+  onOnboardingComplete?: () => void;
+  onboarding?: boolean;
 }) {
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
   const [savedSettings, setSavedSettings] = useState<SettingsRecord | null>(null);
@@ -32,6 +36,7 @@ export function Settings({
     await saveSettings(settings);
     setSavedSettings(settings);
     onSaved(settings);
+    onOnboardingComplete?.();
   };
 
   const isOnboarding = !settings.birthDate;
@@ -77,6 +82,7 @@ export function Settings({
         setSavedSettings(refreshed);
         onSaved(refreshed);
         onDataChanged?.();
+        if (refreshed.birthDate) onOnboardingComplete?.();
       }
     } catch (e) {
       setSyncStatus(e instanceof Error ? e.message : "Pull failed");
@@ -213,7 +219,7 @@ export function Settings({
       </div>
 
       <button className="primary-btn" disabled={!settings.birthDate} onClick={handleSave}>
-        {isOnboarding ? "Start my grid" : "Save settings"}
+        {onboarding ? "Start my grid" : "Save settings"}
       </button>
     </div>
   );

@@ -11,12 +11,16 @@ type Tab = "grid" | "today" | "settings";
 
 export default function App() {
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
+  const [onboarded, setOnboarded] = useState(false);
   const [tab, setTab] = useState<Tab>("grid");
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
-    getSettings().then(setSettings);
+    getSettings().then((s) => {
+      setSettings(s);
+      setOnboarded(!!s.birthDate);
+    });
   }, []);
 
   // Apply the theme to the document; follow system preference live when set to "system".
@@ -40,8 +44,10 @@ export default function App() {
   }, [settings?.theme]);
 
   // Pull on open: if GitHub's configured, grab the latest checkpoint before you start editing.
+  // Only for returning visits post-onboarding — during onboarding itself, pulling is an explicit
+  // action (the "Pull latest" button) so it doesn't yank the user off the setup screen.
   useEffect(() => {
-    if (!settings?.birthDate || !settings.githubRepo || !settings.githubToken) return;
+    if (!onboarded || !settings?.githubRepo || !settings.githubToken) return;
     pullFromGitHub(settings)
       .then(async (result) => {
         if (result) {
@@ -53,7 +59,7 @@ export default function App() {
       .catch((e) => console.error("Auto-pull on open failed:", e));
     // only run once, when settings first become available with GitHub configured
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings?.birthDate, settings?.githubRepo, settings?.githubToken]);
+  }, [onboarded, settings?.githubRepo, settings?.githubToken]);
 
   // Push on close/hidden: best-effort checkpoint before you switch devices.
   useEffect(() => {
@@ -68,13 +74,13 @@ export default function App() {
 
   if (!settings) return null;
 
-  if (!settings.birthDate) {
+  if (!onboarded) {
     return (
       <div>
         <header className="app-header">
           <h1 className="app-title">Life in weeks</h1>
         </header>
-        <Settings onSaved={setSettings} />
+        <Settings onSaved={setSettings} onOnboardingComplete={() => setOnboarded(true)} onboarding />
       </div>
     );
   }
