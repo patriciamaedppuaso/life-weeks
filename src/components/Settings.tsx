@@ -13,6 +13,7 @@ export function Settings({
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [githubSaved, setGithubSaved] = useState(false);
 
   useEffect(() => {
     getSettings().then(setSettings);
@@ -29,6 +30,14 @@ export function Settings({
   };
 
   const isOnboarding = !settings.birthDate;
+
+  const handleSaveGitHub = async () => {
+    await saveSettings(settings);
+    onSaved(settings);
+    setGithubSaved(true);
+    setSyncStatus(null); // clear any stale push/pull message so the flash is unambiguous
+    setTimeout(() => setGithubSaved(false), 2000);
+  };
 
   const handlePush = async () => {
     setSyncing(true);
@@ -160,10 +169,10 @@ export function Settings({
           />
         </div>
         <button
-          onClick={handleSave}
+          onClick={handleSaveGitHub}
           style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 8, padding: "0.5rem 0.9rem", fontSize: "0.85rem", marginBottom: "1rem" }}
         >
-          Save GitHub settings
+          {githubSaved ? "Saved ✓" : "Save GitHub settings"}
         </button>
 
         {settings.githubRepo && settings.githubToken && (
