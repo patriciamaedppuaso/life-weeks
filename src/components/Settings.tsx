@@ -11,12 +11,16 @@ export function Settings({
   onDataChanged?: () => void;
 }) {
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
+  const [savedSettings, setSavedSettings] = useState<SettingsRecord | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [githubSaved, setGithubSaved] = useState(false);
 
   useEffect(() => {
-    getSettings().then(setSettings);
+    getSettings().then((s) => {
+      setSettings(s);
+      setSavedSettings(s);
+    });
   }, []);
 
   if (!settings) return null;
@@ -26,6 +30,7 @@ export function Settings({
 
   const handleSave = async () => {
     await saveSettings(settings);
+    setSavedSettings(settings);
     onSaved(settings);
   };
 
@@ -33,6 +38,7 @@ export function Settings({
 
   const handleSaveGitHub = async () => {
     await saveSettings(settings);
+    setSavedSettings(settings);
     onSaved(settings);
     setGithubSaved(true);
     setSyncStatus(null); // clear any stale push/pull message so the flash is unambiguous
@@ -43,8 +49,9 @@ export function Settings({
     setSyncing(true);
     setSyncStatus(null);
     try {
-      const saved = await getSettings(); // use persisted creds, not unsaved form edits
-      await pushToGitHub(saved);
+      // use persisted creds, not unsaved form edits
+      if (!savedSettings) throw new Error("Set a GitHub repo and token in Settings first.");
+      await pushToGitHub(savedSettings);
       setSyncStatus("Pushed to GitHub ✓");
     } catch (e) {
       setSyncStatus(e instanceof Error ? e.message : "Push failed");
@@ -59,14 +66,15 @@ export function Settings({
     setSyncing(true);
     setSyncStatus(null);
     try {
-      const saved = await getSettings();
-      const result = await pullFromGitHub(saved);
+      if (!savedSettings) throw new Error("Set a GitHub repo and token in Settings first.");
+      const result = await pullFromGitHub(savedSettings);
       if (result === null) {
         setSyncStatus("Nothing's been pushed to this repo yet.");
       } else {
         setSyncStatus("Pulled latest from GitHub ✓");
         const refreshed = await getSettings();
         setSettings(refreshed);
+        setSavedSettings(refreshed);
         onSaved(refreshed);
         onDataChanged?.();
       }
@@ -80,6 +88,7 @@ export function Settings({
     const next = { ...settings, theme };
     setSettings(next);
     await saveSettings(next);
+    setSavedSettings(next);
     onSaved(next);
   };
 
@@ -175,7 +184,7 @@ export function Settings({
           {githubSaved ? "Saved ✓" : "Save GitHub settings"}
         </button>
 
-        {settings.githubRepo && settings.githubToken && (
+        {savedSettings?.githubRepo && savedSettings?.githubToken ? (
           <>
             <div style={{ display: "flex", gap: 8 }}>
               <button className="primary-btn" onClick={handlePush} disabled={syncing}>
@@ -193,6 +202,13 @@ export function Settings({
               <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>{syncStatus}</p>
             )}
           </>
+        ) : (
+          settings.githubRepo &&
+          settings.githubToken && (
+            <p style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              Click "Save GitHub settings" to enable push/pull.
+            </p>
+          )
         )}
       </div>
 
