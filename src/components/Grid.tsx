@@ -6,13 +6,35 @@ import {
   computeQuartiles,
   shadeForCount,
   dateToWeekIndex,
+  weekIndexToRange,
   todayISO,
 } from "../db";
 import { MILESTONE_CATEGORIES } from "../types";
 import type { MilestoneRecord, SettingsRecord } from "../types";
 
 const WEEKS_PER_YEAR = 52;
+const CELL_PITCH = 11; // button width incl. former gap — see the cell markup below
+const ROW_LABEL_WIDTH = 22;
+const ROW_LABEL_GAP = 4;
 const SHADES = ["var(--shade-0)", "var(--shade-1)", "var(--shade-2)", "var(--shade-3)", "var(--shade-4)"];
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Every "row" here is one age-year (52 weeks starting near the birthday), so
+// the month a given column falls in is the same every row — compute it once
+// from row 0 rather than per row.
+function monthColumnLabels(birthDate: string): { col: number; label: string }[] {
+  const labels: { col: number; label: string }[] = [];
+  let prevMonth = -1;
+  for (let w = 0; w < WEEKS_PER_YEAR; w++) {
+    const { startDate } = weekIndexToRange(w, birthDate);
+    const month = new Date(startDate + "T00:00:00").getMonth();
+    if (month !== prevMonth) {
+      labels.push({ col: w, label: MONTH_ABBR[month] });
+      prevMonth = month;
+    }
+  }
+  return labels;
+}
 
 export function Grid({
   settings,
@@ -39,6 +61,7 @@ export function Grid({
 
   // quartiles computed from your own history, like GitHub's contribution graph
   const quartiles = computeQuartiles(Array.from(counts.values()));
+  const monthLabels = monthColumnLabels(settings.birthDate);
 
   const rows = [];
   for (let year = 0; year < settings.lifespanYears; year++) {
@@ -70,8 +93,8 @@ export function Grid({
             // meant the gap itself was dead space). The visible square below
             // stays 9x9 — this just reclaims the old gap as tappable area
             // instead of shrinking the grid or changing how it looks.
-            width: 11,
-            height: 11,
+            width: CELL_PITCH,
+            height: CELL_PITCH,
             padding: 1,
             margin: 0,
             background: "none",
@@ -100,7 +123,16 @@ export function Grid({
     }
     rows.push(
       <div key={year} style={{ display: "flex", alignItems: "center" }}>
-        <span style={{ width: 22, fontSize: 10, color: "var(--text-muted)", textAlign: "right", marginRight: 4 }}>
+        <span
+          style={{
+            width: ROW_LABEL_WIDTH,
+            fontSize: 10,
+            color: "var(--text-muted)",
+            textAlign: "right",
+            marginRight: ROW_LABEL_GAP,
+            flexShrink: 0,
+          }}
+        >
           {year % 10 === 0 ? year : ""}
         </span>
         <div style={{ display: "flex" }}>{cells}</div>
@@ -115,16 +147,36 @@ export function Grid({
         <Stat label="Weeks left" value={(totalWeeks - livedCount).toLocaleString()} />
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 2, overflowX: "auto", paddingBottom: 8 }}>
-        {rows}
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginBottom: 10 }}>
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Less</span>
         {SHADES.map((s, i) => (
           <div key={i} style={{ width: 10, height: 10, borderRadius: 2, background: s }} />
         ))}
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>More</span>
+      </div>
+
+      <div style={{ overflowX: "auto", paddingBottom: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", marginBottom: 4 }}>
+          <span style={{ width: ROW_LABEL_WIDTH, marginRight: ROW_LABEL_GAP, flexShrink: 0 }} />
+          <div style={{ position: "relative", height: 12, width: WEEKS_PER_YEAR * CELL_PITCH }}>
+            {monthLabels.map(({ col, label }) => (
+              <span
+                key={col}
+                style={{
+                  position: "absolute",
+                  left: col * CELL_PITCH,
+                  fontSize: 9,
+                  color: "var(--text-muted)",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>{rows}</div>
       </div>
     </div>
   );

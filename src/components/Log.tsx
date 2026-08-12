@@ -64,6 +64,7 @@ export function Log({ settings }: { settings: SettingsRecord }) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleAdd();
           }}
+          style={{ width: "100%", maxWidth: 420 }}
         />
 
         {imageData && (
@@ -95,7 +96,7 @@ export function Log({ settings }: { settings: SettingsRecord }) {
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, maxWidth: 420 }}>
           <input
             ref={fileInputRef}
             type="file"
