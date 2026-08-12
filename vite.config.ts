@@ -3,6 +3,18 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  server: {
+    // Fixed, dedicated port so restarting the dev server never silently lands on
+    // a different port. Browser storage (IndexedDB included) is scoped to
+    // protocol+host+port — a port that drifts between restarts (e.g. Vite's
+    // default fallback to 5174/5175/... when 5173 is taken by another project)
+    // makes every restart look like a brand new site with no saved settings.
+    port: 5180,
+    strictPort: true,
+    // Bind on the LAN so the phone can reach it at http://<your-computer-ip>:5180
+    // for the installed home-screen PWA, at that same stable address every time.
+    host: true,
+  },
   plugins: [
     react(),
     VitePWA({

@@ -119,7 +119,7 @@ export function Settings({
                   textTransform: "capitalize",
                   border: `1px solid ${settings.theme === t ? "var(--accent)" : "var(--border)"}`,
                   background: settings.theme === t ? "var(--accent)" : "transparent",
-                  color: settings.theme === t ? "white" : "var(--text)",
+                  color: settings.theme === t ? "var(--accent-contrast)" : "var(--text)",
                   borderRadius: 8,
                   padding: "0.5rem",
                   fontSize: "0.85rem",

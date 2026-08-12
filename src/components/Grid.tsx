@@ -56,30 +56,54 @@ export function Grid({
         ? MILESTONE_CATEGORIES.find((c) => c.id === milestone.category)
         : undefined;
 
+      const label = `Age ${year}, week ${w + 1}${count ? ` — ${count} log${count === 1 ? "" : "s"}` : ""}`;
+
       cells.push(
-        <div
+        <button
           key={idx}
+          type="button"
           onClick={() => onSelectWeek(idx)}
-          title={`Age ${year}, week ${w + 1}${count ? ` — ${count} log${count === 1 ? "" : "s"}` : ""}`}
+          title={label}
+          aria-label={label}
           style={{
-            width: 9,
-            height: 9,
-            borderRadius: 2,
+            // 11x11 hit target (was a 9x9 div with a 2px gap around it, which
+            // meant the gap itself was dead space). The visible square below
+            // stays 9x9 — this just reclaims the old gap as tappable area
+            // instead of shrinking the grid or changing how it looks.
+            width: 11,
+            height: 11,
+            padding: 1,
+            margin: 0,
+            background: "none",
+            border: "none",
             cursor: "pointer",
-            background: isFuture ? "var(--future)" : SHADES[shadeLevel],
-            border: isFuture ? "1px solid var(--border)" : undefined,
-            outline: isCurrent ? "1.5px solid var(--text)" : category ? `1.5px solid ${category.color}` : undefined,
-            outlineOffset: 0.5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
-        />
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: 9,
+              height: 9,
+              borderRadius: 2,
+              background: isFuture ? "var(--future)" : SHADES[shadeLevel],
+              border: isFuture ? "1px solid var(--border)" : "none",
+              outline: isCurrent ? "1.5px solid var(--text)" : category ? `1.5px solid ${category.color}` : "none",
+              outlineOffset: 0.5,
+            }}
+          />
+        </button>
       );
     }
     rows.push(
-      <div key={year} style={{ display: "flex", gap: 2, alignItems: "center" }}>
+      <div key={year} style={{ display: "flex", alignItems: "center" }}>
         <span style={{ width: 22, fontSize: 10, color: "var(--text-muted)", textAlign: "right", marginRight: 4 }}>
           {year % 10 === 0 ? year : ""}
         </span>
-        <div style={{ display: "flex", gap: 2 }}>{cells}</div>
+        <div style={{ display: "flex" }}>{cells}</div>
       </div>
     );
   }

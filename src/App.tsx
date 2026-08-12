@@ -12,6 +12,12 @@ type Tab = "grid" | "today" | "settings";
 export default function App() {
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
   const [onboarded, setOnboarded] = useState(false);
+  // Distinct from `onboarded`: true only if the user was already set up when this
+  // page load started. Finishing onboarding *during* this session (via "Start my
+  // grid" or a manual "Pull latest") flips `onboarded` but not this — so the
+  // auto-pull-on-open effect below doesn't immediately re-pull right behind an
+  // action that just set/fetched the data itself.
+  const [returningUser, setReturningUser] = useState(false);
   const [tab, setTab] = useState<Tab>("grid");
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
@@ -20,6 +26,7 @@ export default function App() {
     getSettings().then((s) => {
       setSettings(s);
       setOnboarded(!!s.birthDate);
+      setReturningUser(!!s.birthDate);
     });
   }, []);
 
@@ -44,10 +51,10 @@ export default function App() {
   }, [settings?.theme]);
 
   // Pull on open: if GitHub's configured, grab the latest checkpoint before you start editing.
-  // Only for returning visits post-onboarding — during onboarding itself, pulling is an explicit
-  // action (the "Pull latest" button) so it doesn't yank the user off the setup screen.
+  // Gated on `returningUser` (not `onboarded`) so this doesn't fire a second, silent
+  // pull immediately after onboarding just finished by saving/pulling data itself.
   useEffect(() => {
-    if (!onboarded || !settings?.githubRepo || !settings.githubToken) return;
+    if (!returningUser || !settings?.githubRepo || !settings.githubToken) return;
     pullFromGitHub(settings)
       .then(async (result) => {
         if (result) {
@@ -59,7 +66,7 @@ export default function App() {
       .catch((e) => console.error("Auto-pull on open failed:", e));
     // only run once, when settings first become available with GitHub configured
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onboarded, settings?.githubRepo, settings?.githubToken]);
+  }, [returningUser, settings?.githubRepo, settings?.githubToken]);
 
   // Push on close/hidden: best-effort checkpoint before you switch devices.
   useEffect(() => {
